@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
+import { pagesApi } from '../api/pagesApi';
 import JoditEditor from 'jodit-react';
+import PageMetaFields from './Pagemetafields';
 
 export default function PagesAdmin() {
     const editor = useRef(null);
@@ -12,12 +13,14 @@ export default function PagesAdmin() {
     const [title, setTitle] = useState('');
     const [slug, setSlug] = useState('');
     const [content, setContent] = useState('');
+    const [parentId, setParentId] = useState('');
+    const [showInNavbar, setShowInNavbar] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
 
     const fetchPages = () => {
         setLoading(true);
-        axios.get('http://localhost:8080/api/pages')
-            .then(res => { setPages(res.data); setLoading(false); })
+        pagesApi.list()
+            .then(data => { setPages(data); setLoading(false); })
             .catch(() => { setError('Failed to load pages.'); setLoading(false); });
     };
 
@@ -25,11 +28,15 @@ export default function PagesAdmin() {
 
     const handleSave = (e) => {
         e.preventDefault();
-        const payload = { title, slug, content, active: true };
+        const payload = {
+            title, slug, content, active: true,
+            parentId: parentId === '' ? null : Number(parentId),
+            showInNavbar,
+        };
 
         const request = editingId
-            ? axios.put(`http://localhost:8080/api/pages/${editingId}`, payload)
-            : axios.post('http://localhost:8080/api/pages', payload);
+            ? pagesApi.update(editingId, payload)
+            : pagesApi.create(payload);
 
         request.then(() => {
             resetForm();
@@ -38,7 +45,7 @@ export default function PagesAdmin() {
     };
 
     const handleToggleBlock = (id) => {
-        axios.put(`http://localhost:8080/api/pages/${id}/toggle-block`)
+        pagesApi.toggle(id)
             .then(fetchPages)
             .catch(() => alert('Failed to change page status.'));
     };
@@ -48,6 +55,8 @@ export default function PagesAdmin() {
         setTitle(page.title);
         setSlug(page.slug);
         setContent(page.content);
+        setParentId(page.parentId ?? '');
+        setShowInNavbar(!!page.showInNavbar);
         setIsCreating(true);
     };
 
@@ -56,6 +65,8 @@ export default function PagesAdmin() {
         setTitle('');
         setSlug('');
         setContent('');
+        setParentId('');
+        setShowInNavbar(false);
         setIsCreating(false);
     };
 
@@ -84,6 +95,14 @@ export default function PagesAdmin() {
                         <label>Page Title<input type="text" value={title} onChange={e => setTitle(e.target.value)} required /></label>
                         <label>Slug (URL identifier)<input type="text" value={slug} onChange={e => setSlug(e.target.value)} placeholder="e.g. about-competition" required /></label>
                     </div>
+                    <PageMetaFields
+                        pages={pages}
+                        editingId={editingId}
+                        parentId={parentId}
+                        setParentId={setParentId}
+                        showInNavbar={showInNavbar}
+                        setShowInNavbar={setShowInNavbar}
+                    />
                     <label>Page Content (WYSIWYG Editor)</label>
                     <div style={{ background: '#fff', marginBottom: '40px', color: '#000' }}>
                         <JoditEditor
@@ -104,6 +123,8 @@ export default function PagesAdmin() {
                         <tr>
                             <th>Title</th>
                             <th>Slug</th>
+                            <th>Parent</th>
+                            <th>In menu</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
@@ -113,6 +134,8 @@ export default function PagesAdmin() {
                             <tr key={p.id}>
                                 <td><strong>{p.title}</strong></td>
                                 <td><code>/{p.slug}</code></td>
+                                <td>{pages.find(x => x.id === p.parentId)?.title ?? '—'}</td>
+                                <td>{p.showInNavbar ? 'Yes' : 'No'}</td>
                                 <td>
                                         <span style={{ color: p.active ? '#2e7b4b' : '#a83d27', fontWeight: 'bold' }}>
                                             {p.active ? 'Active' : 'Blocked'}

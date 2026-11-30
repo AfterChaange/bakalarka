@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
+import { postsApi } from '../api/postsApi';
 import JoditEditor from 'jodit-react';
 
 export default function PostsAdmin() {
@@ -16,8 +16,8 @@ export default function PostsAdmin() {
 
     const fetchPosts = () => {
         setLoading(true);
-        axios.get('http://localhost:8080/api/posts')
-            .then(res => { setPosts(res.data); setLoading(false); })
+        postsApi.list()
+            .then(data => { setPosts(data); setLoading(false); })
             .catch(() => { setError('Failed to load posts.'); setLoading(false); });
     };
 
@@ -28,8 +28,8 @@ export default function PostsAdmin() {
         const payload = { title, slug, content, active: true };
 
         const request = editingId
-            ? axios.put(`http://localhost:8080/api/posts/${editingId}`, payload)
-            : axios.post('http://localhost:8080/api/posts', payload);
+            ? postsApi.update(editingId, payload)
+            : postsApi.create(payload);
 
         request.then(() => {
             resetForm();
@@ -38,7 +38,7 @@ export default function PostsAdmin() {
     };
 
     const handleToggleBlock = (id) => {
-        axios.put(`http://localhost:8080/api/posts/${id}/toggle-block`)
+        postsApi.toggle(id)
             .then(fetchPosts)
             .catch(() => alert('Failed to change post status.'));
     };

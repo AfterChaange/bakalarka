@@ -1,116 +1,183 @@
 import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useNavigate, useParams } from 'react-router-dom';
 import RegisterForm from './components/RegisterForm';
 import ResultList from './components/ResultList';
 import AdminPanel from './components/AdminPanel';
-import axios from 'axios';
+import Maps from './components/maps.jsx';
+import DelegateDashboard from "./components/DelegateDashboard.jsx";
+import {
+    GdprPage,
+    PreviousProblemsPage,
+    RulesPage,
+    UsefulInfoPage,
+} from './components/InformationPages';
+import { getApiError } from './api/httpClient';
+import { pagesApi } from './api/pagesApi';
+import { postsApi } from './api/postsApi';
+import { sponsorsApi } from './api/sponsorsApi';
+import { usersApi } from './api/usersApi';
+import { useAuth, hasRole } from './hooks/useAuth';
+import { useSiteData } from './hooks/useSiteData';
+import { resolveMenuLink } from './utils/menuLinks';
 
-const navItems = [
-    ['home', 'Home'],
-    ['competition', 'Competition'],
-    ['program', 'Program'],
-    ['registration', 'Registration'],
-    ['results', 'Results'],
+const defaultSponsors = [
+    { id: 'wincent', name: 'Wincent', logoUrl: '/img/Wincent_logo_V_Color.png' },
+    { id: 'qminers', name: 'Qminers', logoUrl: '/img/QMINERS2024.png' },
+    { id: 'cms', name: 'CMS', logoUrl: '/img/CMS_logo_CZ_rgb_2023b.png' },
 ];
 
+const primaryNavigationLinks = [
+    { title: 'Previous Problems', path: '/previous-problems' },
+    { title: 'Rules', path: '/rules' },
+    { title: 'Useful Info', path: '/useful-info' },
+    { title: 'GDPR', path: '/gdpr' },
+];
+
+// Hlavní export obalený v Routeru
+export default function AppWrapper() {
+    return (
+        <BrowserRouter>
+            <App />
+        </BrowserRouter>
+    );
+}
+
 function App() {
-    const [page, setPage] = useState('home');
-    const [currentSlug, setCurrentSlug] = useState(null);
-    const [customPages, setCustomPages] = useState([]);
-
-    // Load logged-in user from localStorage
-    const [currentUser, setCurrentUser] = useState(() => {
-        const savedUser = localStorage.getItem('vjimc_current_user');
-        return savedUser ? JSON.parse(savedUser) : null;
-    });
-
-    // Load active custom pages for navigation
-    useEffect(() => {
-        axios.get('http://localhost:8080/api/pages')
-            .then(res => {
-                setCustomPages(res.data.filter(p => p.active));
-            })
-            .catch(err => console.error('Failed to load custom pages', err));
-    }, [page]);
-
-    const goTo = (nextPage, slug = null) => {
-        setPage(nextPage);
-        setCurrentSlug(slug);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
+    const navigate = useNavigate();
+    const { menuItems, activeYear } = useSiteData();
+    const [openDropdown, setOpenDropdown] = useState(null);
+    const { currentUser, login, logout } = useAuth();
 
     const handleLoginSuccess = (user) => {
-        setCurrentUser(user);
-        localStorage.setItem('vjimc_current_user', JSON.stringify(user));
-        const userIsAdmin = user.role === 'ADMIN' || user.role === 'SUPER_ADMIN';
-        goTo(userIsAdmin ? 'admin' : 'results');
+        login(user);
+        const role = user.role ? user.role.toUpperCase() : '';
+        if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
+            navigate('/admin');
+        } else if (role === 'DELEGAT') {
+            navigate('/delegate');
+        } else {
+            navigate('/results');
+        }
     };
 
     const handleLogout = () => {
-        setCurrentUser(null);
-        localStorage.removeItem('vjimc_current_user');
-        goTo('home');
+        logout();
+        navigate('/home');
     };
 
-    const isAdmin = currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN');
+    const isAdmin = hasRole(currentUser, ['ADMIN', 'SUPER_ADMIN']);
+    const isDelegate = hasRole(currentUser, 'DELEGAT');
 
     return (
         <div className="site-shell">
             <header className="site-header">
                 <div className="topbar">
-                    <button className="brand" onClick={() => goTo('home')} aria-label="VJIMC Home">
+                    <button className="brand" onClick={() => navigate('/home')} aria-label="VJIMC Home">
                         <span className="brand-mark">VJ</span>
                         <span>
                             <strong>VJIMC</strong>
                             <small>Vojtěch Jarník International Mathematical Competition</small>
                         </span>
                     </button>
-                    <nav className="main-nav" aria-label="Main Navigation">
-                        {navItems.map(([id, label]) => (
-                            <button className={page === id ? 'active' : ''} onClick={() => goTo(id)} key={id}>
-                                {label}
-                            </button>
-                        ))}
-                        {/* Dynamicky přidané stránky z CMS / Page Builderu */}
-                        {customPages.map(p => (
-                            <button
-                                className={page === 'page-detail' && currentSlug === p.slug ? 'active' : ''}
-                                onClick={() => goTo('page-detail', p.slug)}
-                                key={p.id}
+
+                    <nav className="main-nav" aria-label="Main navigation">
+                        {activeYear && (
+                            <div
+                                className="nav-item"
+                                onMouseEnter={() => setOpenDropdown('active-year')}
+                                onMouseLeave={() => setOpenDropdown(null)}
                             >
-                                {p.title}
-                            </button>
-                        ))}
+                                <button
+                                    aria-expanded={openDropdown === 'active-year'}
+                                    onClick={() => setOpenDropdown(openDropdown === 'active-year' ? null : 'active-year')}
+                                >
+                                    Year {activeYear.calendarYear} <span className="nav-caret" aria-hidden="true">▾</span>
+                                </button>
+                                {openDropdown === 'active-year' && (
+                                    <div className="nav-dropdown">
+                                        <div style={{ padding: '8px 16px', fontWeight: 'bold', fontSize: '0.85rem', borderBottom: '1px solid #eee', color: '#555' }}>
+                                            {activeYear.yearNumber}th Annual ({activeYear.calendarYear})
+                                        </div>
+                                        <button onClick={() => { navigate('/program'); setOpenDropdown(null); }}>Programme</button>
+                                        <button onClick={() => { navigate('/results'); setOpenDropdown(null); }}>Results</button>
+                                        <button onClick={() => { navigate('/registration'); setOpenDropdown(null); }}>Registration</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {primaryNavigationLinks.map(({ title, path }) => {
+                            const configuredItem = menuItems.find(
+                                (item) => item.title?.trim().toLowerCase() === title.toLowerCase()
+                            );
+                            const targetLink = configuredItem
+                                ? resolveMenuLink(configuredItem.link)
+                                : path;
+
+                            return (
+                                <button key={title} onClick={() => navigate(targetLink)}>
+                                    {title}
+                                </button>
+                            );
+                        })}
+
+                        {/* Administration is available to administrators only. */}
                         {isAdmin && (
-                            <button className={page === 'admin' ? 'active' : ''} onClick={() => goTo('admin')}>
+                            <button onClick={() => navigate('/admin')}>
                                 Administration
                             </button>
+                        )}
+
+                        {/* The delegate dashboard is available to delegates only. */}
+                        {isDelegate && (
+                            <button onClick={() => navigate('/delegate')}>
+                                Delegate Panel
+                            </button>
+                        )}
+
+                        {!currentUser && (
+                            <button onClick={() => navigate('/login')}>Log in</button>
                         )}
                     </nav>
 
                     {currentUser ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#162333' }}>
-                                {currentUser.name} ({currentUser.role})
+                                {currentUser.name} {currentUser.lastName} ({currentUser.role})
                             </span>
                             <button className="header-cta" onClick={handleLogout} style={{ background: '#63716f' }}>Log Out</button>
                         </div>
-                    ) : (
-                        <button className="header-cta" onClick={() => goTo('login')}>Log In</button>
-                    )}
+                    ) : null}
                 </div>
             </header>
 
             <main>
-                {page === 'home' && <Home goTo={goTo} />}
-                {page === 'competition' && <Competition />}
-                {page === 'program' && <Program />}
-                {page === 'registration' && <Registration />}
-                {page === 'results' && <Results />}
-                {page === 'login' && <LoginForm onLogin={handleLoginSuccess} />}
-                {page === 'admin' && (isAdmin ? <Admin /> : <Home goTo={goTo} />)}
-                {page === 'post-detail' && <PostDetail slug={currentSlug} goTo={goTo} />}
-                {page === 'page-detail' && <DynamicPageDetail slug={currentSlug} goTo={goTo} />}
-                {page === 'contact' && <Contact />}
+                <Routes>
+                    <Route path="/" element={<Home currentUser={currentUser} activeYear={activeYear} />} />
+                    <Route path="/home" element={<Home currentUser={currentUser} activeYear={activeYear} />} />
+                    <Route path="/competition" element={<Competition activeYear={activeYear} />} />
+                    <Route path="/program" element={<Program activeYear={activeYear} />} />
+                    <Route path="/registration" element={<Registration activeYear={activeYear} />} />
+                    <Route path="/results" element={<Results activeYear={activeYear} />} />
+                    <Route path="/login" element={<LoginForm onLogin={handleLoginSuccess} activeYear={activeYear} />} />
+                    <Route path="/previous-problems" element={<PreviousProblemsPage />} />
+                    <Route path="/problems" element={<PreviousProblemsPage />} />
+                    <Route path="/rules" element={<RulesPage />} />
+                    <Route path="/useful-info" element={<UsefulInfoPage />} />
+                    <Route path="/usefulinfo" element={<UsefulInfoPage />} />
+                    <Route path="/gdpr" element={<GdprPage />} />
+                    <Route path="/admin" element={isAdmin ? <Admin activeYear={activeYear} /> : <Home currentUser={currentUser} activeYear={activeYear} />} />
+                    <Route path="/delegate" element={isDelegate ? <DelegatePanel currentUserId={currentUser.id} activeYear={activeYear} /> : <Home currentUser={currentUser} activeYear={activeYear} />} />
+                    <Route path="/post/:slug" element={<PostDetail />} />
+                    <Route path="/page/:slug" element={<DynamicPageDetail />} />
+                    <Route path="/contact" element={<Contact />} />
+                    <Route path="/maps" element={<Maps />} />
+                    <Route path="*" element={
+                        <PageHero title="Page not found." intro="The page you're looking for may have moved or no longer exists." activeYear={activeYear}>
+                            <button className="button button-primary" onClick={() => navigate('/home')}>Back to Home <span>↗</span></button>
+                        </PageHero>
+                    } />
+                </Routes>
             </main>
 
             <footer className="site-footer">
@@ -118,10 +185,22 @@ function App() {
                     <strong>VJIMC</strong>
                     <p>International mathematical competition for students in Ostrava.</p>
                 </div>
+
+                {/* Faculty logo */}
+                <div className="footer-logo-wrapper">
+                    <span className="footer-logo-label">Organized by</span>
+                    <img
+                        src="/img/FACULTY OF SCIENCE-bilo-barevna.png"
+                        alt="Faculty of Science, University of Ostrava"
+                        className="footer-logo"
+                    />
+                </div>
+
                 <div className="footer-links">
-                    <button onClick={() => goTo('competition')}>About Competition</button>
-                    <button onClick={() => goTo('program')}>Program</button>
-                    <button onClick={() => goTo('contact')}>Contact</button>
+                    <button onClick={() => navigate('/competition')}>About Competition</button>
+                    <button onClick={() => navigate('/program')}>Program</button>
+                    <button onClick={() => navigate('/contact')}>Contact</button>
+                    <button onClick={() => navigate('/maps')}>Maps</button>
                 </div>
                 <span>© 2026 University of Ostrava</span>
             </footer>
@@ -129,7 +208,7 @@ function App() {
     );
 }
 
-function LoginForm({ onLogin }) {
+function LoginForm({ onLogin, activeYear }) {
     const [email, setEmail] = useState('');
     const [passwd, setPasswd] = useState('');
     const [error, setError] = useState('');
@@ -138,28 +217,24 @@ function LoginForm({ onLogin }) {
         e.preventDefault();
         setError('');
 
-        axios.post('http://localhost:8080/api/users/login', { email, passwd })
-            .then(res => {
-                onLogin(res.data);
-            })
-            .catch(() => {
-                setError('Invalid email or password.');
-            });
+        usersApi.login({ email, passwd })
+            .then(onLogin)
+            .catch(err => setError(getApiError(err, 'Invalid email or password.')));
     };
 
     return (
-        <section className="inner-page">
-            <div className="page-width" style={{ maxWidth: '440px', margin: '0 auto' }}>
-                <div className="register-card" style={{ padding: '40px' }}>
+        <PageHero title="Welcome back." intro="Sign in to continue to your VJIMC account." activeYear={activeYear}>
+            <div className="login-layout">
+                <div className="register-card">
                     <div className="card-heading">
                         <p className="eyebrow">Authentication</p>
                         <h2>System Login</h2>
                     </div>
                     {error && <p className="form-message error">{error}</p>}
-                    <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    <form onSubmit={handleLoginSubmit}>
                         <label>
                             Email
-                            <input type="email" placeholder="admin@vjimc.cz" value={email} onChange={e => setEmail(e.target.value)} required />
+                            <input type="email" placeholder="ponima53@osu.cz" value={email} onChange={e => setEmail(e.target.value)} required />
                         </label>
                         <label>
                             Password
@@ -169,18 +244,23 @@ function LoginForm({ onLogin }) {
                     </form>
                 </div>
             </div>
-        </section>
+        </PageHero>
     );
 }
 
-function Home({ goTo }) {
+function Home({ currentUser, activeYear }) {
+    const navigate = useNavigate();
     const [posts, setPosts] = useState([]);
+    const [sponsors, setSponsors] = useState(defaultSponsors);
+    const isDelegate = currentUser && currentUser.role && currentUser.role.toUpperCase() === 'DELEGAT';
 
     useEffect(() => {
-        axios.get('http://localhost:8080/api/posts')
-            .then(res => {
-                setPosts(res.data.filter(p => p.active));
-            })
+        postsApi.list()
+            .then(data => setPosts(data.filter(p => p.active)))
+            .catch(err => console.error(err));
+
+        sponsorsApi.list()
+            .then(setSponsors)
             .catch(err => console.error(err));
     }, []);
 
@@ -192,26 +272,53 @@ function Home({ goTo }) {
                     <h1>Mathematics without<br /><em>borders.</em></h1>
                     <p className="hero-lead">Vojtěch Jarník International Mathematical Competition brings together top math students from all over the world.</p>
                     <div className="hero-actions">
-                        <button className="button button-primary" onClick={() => goTo('registration')}>Register Participant <span>↗</span></button>
-                        <button className="button button-ghost light" onClick={() => goTo('competition')}>Learn More</button>
+                        {isDelegate ? (
+                            <button className="button button-primary" onClick={() => navigate('/delegate')}>
+                                Manage University Participants <span>↗</span>
+                            </button>
+                        ) : (
+                            <button className="button button-primary" onClick={() => navigate('/registration')}>
+                                Register Participant <span>↗</span>
+                            </button>
+                        )}
+                        <button className="button button-ghost light" onClick={() => navigate('/competition')}>Learn More</button>
                     </div>
-                    <div className="event-badge"><span className="pulse-dot" /> April 22, 2026 · Ostrava, Czech Republic</div>
+                    <div className="event-badge">
+                        <span className="pulse-dot" />
+                        {activeYear ? `Active Year: ${activeYear.calendarYear} (${activeYear.yearNumber}th Annual)` : 'Ostrava, Czech Republic'}
+                    </div>
                 </div>
                 <div className="hero-geometry" aria-hidden="true"><span>∑</span><span>π</span><span>∞</span></div>
             </section>
 
+            {sponsors.length > 0 && (
+                <section className="sponsors-section" aria-labelledby="sponsors-heading">
+                    <div className="sponsors-inner page-width">
+                        <h2 id="sponsors-heading">With support from</h2>
+                        <div className="sponsors-logos">
+                            {sponsors.map(sponsor => (
+                                <img key={sponsor.id} src={sponsor.logoUrl} alt={sponsor.name} />
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
+
             {posts.length > 0 && (
-                <section className="page-width" style={{ margin: '50px auto' }}>
-                    <h2>Latest News & Posts</h2>
-                    <div style={{ display: 'grid', gap: '20px', marginTop: '20px', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+                <section className="page-width news-section">
+                    <div className="news-heading">
+                        <p className="eyebrow">From the competition</p>
+                        <h2>Latest news<span>.</span></h2>
+                    </div>
+                    <div className="news-grid">
                         {posts.map(post => (
-                            <article key={post.id} className="paper-card" style={{ padding: '25px', cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }} onClick={() => goTo('post-detail', post.slug)}>
+                            <article key={post.id} className="paper-card news-card" onClick={() => navigate(`/post/${post.slug}`)}>
                                 <div>
-                                    <small style={{ color: '#63716f' }}>{new Date(post.createdAt).toLocaleDateString()}</small>
-                                    <h3 style={{ margin: '10px 0' }}>{post.title}</h3>
+                                    <time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString()}</time>
+                                    <h3>{post.title}</h3>
                                     <div dangerouslySetInnerHTML={{ __html: post.content.replace(/<[^>]*>?/gm, '').substring(0, 100) + '...' }} />
                                 </div>
-                                <span style={{ marginTop: '15px', fontWeight: 'bold', color: '#e75c38' }}>Read more →</span>
+                                <span className="news-read-more">Read story <span aria-hidden="true">↗</span></span>
                             </article>
                         ))}
                     </div>
@@ -221,20 +328,18 @@ function Home({ goTo }) {
     );
 }
 
-function PostDetail({ slug, goTo }) {
+function PostDetail() {
+    const { slug } = useParams();
+    const navigate = useNavigate();
     const [post, setPost] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
 
     useEffect(() => {
-        axios.get(`http://localhost:8080/api/posts`)
-            .then(res => {
-                const found = res.data.find(p => p.slug === slug);
-                if (found) {
-                    setPost(found);
-                } else {
-                    setError(true);
-                }
+        postsApi.bySlug(slug)
+            .then(found => {
+                if (found) setPost(found);
+                else setError(true);
                 setLoading(false);
             })
             .catch(() => {
@@ -243,41 +348,37 @@ function PostDetail({ slug, goTo }) {
             });
     }, [slug]);
 
-    if (loading) return <p className="loading-state">Loading post...</p>;
-    if (error || !post) return <section className="inner-page page-width"><h2>Post not found or blocked.</h2><button className="button button-primary" onClick={() => goTo('home')} style={{ marginTop: '20px' }}>Back to Home</button></section>;
+    if (loading) return <PageHero title="Loading story…" intro="Fetching the latest from VJIMC." />;
+    if (error || !post) return (
+        <PageHero title="Story unavailable." intro="This post was not found or is no longer available.">
+            <button className="button button-primary" onClick={() => navigate('/home')}>Back to Home <span>↗</span></button>
+        </PageHero>
+    );
 
     return (
-        <section className="inner-page">
-            <div className="page-width" style={{ maxWidth: '800px', margin: '0 auto' }}>
-                <button className="button button-outline" onClick={() => goTo('home')} style={{ marginBottom: '20px' }}>
+        <PageHero title={post.title} intro={new Date(post.createdAt).toLocaleDateString()}>
+            <article className="paper-card article-content">
+                <button className="button button-outline article-back" onClick={() => navigate('/home')}>
                     ← Back to Home
                 </button>
-                <p className="eyebrow">{new Date(post.createdAt).toLocaleDateString()}</p>
-                <h1>{post.title}</h1>
-                <div
-                    className="dynamic-content"
-                    dangerouslySetInnerHTML={{ __html: post.content }}
-                    style={{ marginTop: '30px' }}
-                />
-            </div>
-        </section>
+                <div className="dynamic-content" dangerouslySetInnerHTML={{ __html: post.content }} />
+            </article>
+        </PageHero>
     );
 }
 
-function DynamicPageDetail({ slug, goTo }) {
+function DynamicPageDetail() {
+    const { slug } = useParams();
+    const navigate = useNavigate();
     const [pageData, setPageData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
 
     useEffect(() => {
-        axios.get(`http://localhost:8080/api/pages`)
-            .then(res => {
-                const found = res.data.find(p => p.slug === slug);
-                if (found) {
-                    setPageData(found);
-                } else {
-                    setError(true);
-                }
+        pagesApi.bySlug(slug)
+            .then(found => {
+                if (found) setPageData(found);
+                else setError(true);
                 setLoading(false);
             })
             .catch(() => {
@@ -286,24 +387,24 @@ function DynamicPageDetail({ slug, goTo }) {
             });
     }, [slug]);
 
-    if (loading) return <p className="loading-state">Loading page...</p>;
-    if (error || !pageData) return <section className="inner-page page-width"><h2>Page not found or blocked.</h2><button className="button button-primary" onClick={() => goTo('home')} style={{ marginTop: '20px' }}>Back to Home</button></section>;
+    if (loading) return <PageHero title="Loading page…" intro="Fetching this VJIMC page." />;
+    if (error || !pageData) return (
+        <PageHero title="Page unavailable." intro="This page was not found or is no longer available.">
+            <button className="button button-primary" onClick={() => navigate('/home')}>Back to Home <span>↗</span></button>
+        </PageHero>
+    );
 
     return (
-        <section className="inner-page">
-            <div className="page-width" style={{ maxWidth: '800px', margin: '0 auto' }}>
-                <div
-                    className="dynamic-content"
-                    dangerouslySetInnerHTML={{ __html: pageData.content }}
-                    style={{ marginTop: '20px' }}
-                />
-            </div>
-        </section>
+        <PageHero title={pageData.title} intro="Explore more about the Vojtěch Jarník International Mathematical Competition.">
+            <article className="paper-card article-content">
+                <div className="dynamic-content" dangerouslySetInnerHTML={{ __html: pageData.content }} />
+            </article>
+        </PageHero>
     );
 }
 
-function Competition() {
-    return <PageHero title={<>About Competition</>} intro="VJIMC is an international mathematical competition organized by the University of Ostrava.">
+function Competition({ activeYear }) {
+    return <PageHero title={<>About Competition</>} intro="VJIMC is an international mathematical competition organized by the University of Ostrava." activeYear={activeYear}>
         <div className="content-columns">
             <article className="paper-card"><p className="eyebrow">Tradition since 1991</p><h2>An idea that<br /><em>endures.</em></h2><p>Vojtěch Jarník International Mathematical Competition was founded as a space for informal meetings of young mathematicians.</p></article>
             <aside className="quote-card"><span className="quote-mark">“</span><blockquote>It is not just about the result. It is about the journey you take to get there.</blockquote><small>— VJIMC team</small></aside>
@@ -311,28 +412,34 @@ function Competition() {
     </PageHero>;
 }
 
-function Program() {
+function Program({ activeYear }) {
     const items = [['08:30', 'Participant Registration', 'Main Building OU'], ['09:30', 'Opening Ceremony', 'Lecture Hall A'], ['10:00', 'Mathematical Competition', 'Solving time: 5 hours']];
-    return <PageHero title={<>Daily Program</>} intro="A day full of focus, inspiration, and meeting people awaits you.">
+    return <PageHero title={<>Daily Program</>} intro="A day full of focus, inspiration, and meeting people awaits you." activeYear={activeYear}>
         <div className="schedule">{items.map(([time, title, detail]) => <div className="schedule-row" key={time}><strong>{time}</strong><div><h3>{title}</h3><p>{detail}</p></div><span>→</span></div>)}</div>
     </PageHero>;
 }
 
-function Registration() {
-    return <PageHero title={<>Become a<br /><em>participant.</em></>} intro="Registration for VJIMC 2026 is open.">
+function Registration({ activeYear }) {
+    return <PageHero title={<>Become a<br /><em>participant.</em></>} intro="Registration is open." activeYear={activeYear}>
         <div className="registration-layout"><div className="register-benefits"><h2>Why register?</h2><ul><li><span>✓</span> Test your skills against talented students</li><li><span>✓</span> Gain experience from an international competition</li></ul></div><RegisterForm /></div>
     </PageHero>;
 }
 
-function Results() {
-    return <PageHero title={<>Competition<br /><em>results.</em></>} intro="Check out the rankings and results of the contestants.">
+function Results({ activeYear }) {
+    return <PageHero title={<>Competition<br /><em>results.</em></>} intro="Check out the rankings and results of the contestants." activeYear={activeYear}>
         <ResultList />
     </PageHero>;
 }
 
-function Admin() {
-    return <PageHero title={<>System<br /><em>administration.</em></>} intro="User management, role assignments, and access control.">
+function Admin({ activeYear }) {
+    return <PageHero title={<>System<br /><em>administration.</em></>} intro="User management, role assignments, and access control." activeYear={activeYear}>
         <AdminPanel />
+    </PageHero>;
+}
+
+function DelegatePanel({ currentUserId, activeYear }) {
+    return <PageHero title={<>Delegate<br /><em>dashboard.</em></>} intro="Manage participants and university registration under your supervision." activeYear={activeYear}>
+        <DelegateDashboard currentUserId={currentUserId} />
     </PageHero>;
 }
 
@@ -342,8 +449,25 @@ function Contact() {
     </PageHero>;
 }
 
-function PageHero({ title, intro, children }) {
-    return <section className="inner-page"><div className="page-width"><p className="eyebrow">VJIMC 2026</p><h1>{title}</h1><p className="page-lead">{intro}</p>{children}</div></section>;
+function PageHero({ title, intro, activeYear, children }) {
+    const yearText = activeYear ? `${activeYear.calendarYear} (${activeYear.yearNumber}th Annual)` : '2026';
+    return (
+        <section className="public-page">
+            <header className="subpage-masthead">
+                <div className="subpage-masthead-inner page-width">
+                    <div className="subpage-title">
+                        <p className="eyebrow">VJIMC <span>—</span> {yearText}</p>
+                        <h1>{title}</h1>
+                    </div>
+                    <div className="subpage-intro">
+                        {intro && <p>{intro}</p>}
+                        <span>University of Ostrava <i /> Faculty of Science</span>
+                    </div>
+                </div>
+            </header>
+            <div className="page-width page-content">
+                {children}
+            </div>
+        </section>
+    );
 }
-
-export default App;

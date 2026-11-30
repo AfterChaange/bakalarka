@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
+import { postsApi } from '../api/postsApi';
 
 export default function PostDetail({ slug, goTo }) {
     const [post, setPost] = useState(null);
@@ -7,9 +7,9 @@ export default function PostDetail({ slug, goTo }) {
     const [error, setError] = useState(false);
 
     useEffect(() => {
-        axios.get(`http://localhost:8080/api/posts/slug/${slug}`)
-            .then(res => {
-                setPost(res.data);
+        postsApi.bySlug(slug)
+            .then(data => {
+                setPost(data);
                 setLoading(false);
             })
             .catch(() => {
@@ -18,19 +18,18 @@ export default function PostDetail({ slug, goTo }) {
             });
     }, [slug]);
 
-    if (loading) return <p className="loading-state">Načítám příspěvek...</p>;
-    if (error || !post) return <p className="inner-page page-width">Příspěvek nebyl nalezen nebo je zablokován.</p>;
+    if (loading) return <p className="loading-state">Loading post...</p>;
+    if (error || !post) return <p className="inner-page page-width">The post was not found or is blocked.</p>;
 
     return (
         <section className="inner-page">
             <div className="page-width" style={{ maxWidth: '800px', margin: '0 auto' }}>
                 <button className="text-link" onClick={() => goTo('home')} style={{ marginBottom: '20px' }}>
-                    ← Zpět na úvod
+                    ← Back to home
                 </button>
                 <p className="eyebrow">{new Date(post.createdAt).toLocaleDateString('cs-CZ')}</p>
                 <h1>{post.title}</h1>
 
-                {/* Vykreslení HTML obsahu uloženého z Jodit editoru */}
                 <div
                     className="post-content"
                     dangerouslySetInnerHTML={{ __html: post.content }}

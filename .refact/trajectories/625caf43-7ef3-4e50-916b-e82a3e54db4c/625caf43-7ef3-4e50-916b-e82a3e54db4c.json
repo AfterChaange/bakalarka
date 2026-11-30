@@ -1,0 +1,48 @@
+{
+  "id": "625caf43-7ef3-4e50-916b-e82a3e54db4c",
+  "title": "does you work ?",
+  "model": "",
+  "mode": "agent",
+  "tool_use": "agent",
+  "messages": [
+    {
+      "message_id": "2f31bfa1-6bba-43ba-9d06-7b04a7a80efd",
+      "role": "user",
+      "content": "does you work ?\n",
+      "checkpoints": [
+        {
+          "workspace_folder": "E:\\škola\\Bakalarka\\Testuj\\WebTesty\\vjimc-frontend",
+          "commit_hash": "2639f2dfc24922981c80717d00a487fe2eaefdd7"
+        }
+      ]
+    },
+    {
+      "message_id": "2e046a27-f5d4-4505-b4b5-93694b09f437",
+      "role": "error",
+      "content": "Model '' not found. Server has the following models: [\"google_gemini/gemini-2.5-flash\"]",
+      "error_info": {
+        "category": "ModelUnavailable",
+        "title": "Model unavailable",
+        "explanation": "The requested model was not found, is unavailable, or is not supported by the provider route.",
+        "suggested_action": "switch_model",
+        "is_retryable": false,
+        "raw_error": "Model '' not found. Server has the following models: [\"google_gemini/gemini-2.5-flash\"]"
+      },
+      "_ui_only": true
+    }
+  ],
+  "created_at": "2026-10-21T21:40:19.233367900+00:00",
+  "boost_reasoning": false,
+  "checkpoints_enabled": true,
+  "context_tokens_cap": null,
+  "auto_compression_cap": null,
+  "auto_compression_cap_pending": true,
+  "include_project_info": true,
+  "isTitleGenerated": true,
+  "auto_approve_editing_tools": true,
+  "auto_approve_dangerous_commands": false,
+  "autonomous_no_confirm": false,
+  "auto_enrichment_enabled": false,
+  "root_chat_id": "625caf43-7ef3-4e50-916b-e82a3e54db4c",
+  "updated_at": "2026-10-23T20:40:39.135397200+00:00"
+}
